@@ -27,6 +27,10 @@ public class DocumentTypeService {
         return documentTypeRepository.findById(id);
     }
 
+    public List<DocumentType> findUnusedDocumentTypes() {
+        return documentTypeRepository.findUnusedDocumentTypes();
+    }
+
     public DocumentType update(DocumentType documentType) {
         return documentTypeRepository.save(documentType);
     }

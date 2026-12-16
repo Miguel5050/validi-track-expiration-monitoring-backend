@@ -1,6 +1,7 @@
 package validi_track_expiration_monitoring.controller;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,18 +12,25 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import validi_track_expiration_monitoring.domain.ComplianceOfficer;
 import validi_track_expiration_monitoring.domain.Holder;
+import validi_track_expiration_monitoring.service.ComplianceOfficerService;
 import validi_track_expiration_monitoring.service.HolderService;
 
 @RestController
 @RequestMapping("/api/holders")
 public class HolderController {
-    private static final String NOT_FOUND_MESSAGE = "The item with that id does not exist";
+    private static final String NOT_FOUND_MESSAGE = "The holder with that id does not exist";
     private final HolderService holderService;
+    private final ComplianceOfficerService complianceOfficerService;
 
-    public HolderController(HolderService holderService) {
+    public HolderController(
+            HolderService holderService,
+            ComplianceOfficerService complianceOfficerService) {
         this.holderService = holderService;
+        this.complianceOfficerService = complianceOfficerService;
     }
 
     @PostMapping("/save")
@@ -36,16 +44,34 @@ public class HolderController {
         return holderService.findAll();
     }
 
+    @GetMapping("/by-organisation")
+    public List<Holder> findByOrganisation(@RequestParam String organisation) {
+        return holderService.findByOrganisation(organisation);
+    }
+
+    @GetMapping("/of-compliance-officer/{complianceOfficerId}")
+    public ResponseEntity<?> findByComplianceOfficerId(@PathVariable UUID complianceOfficerId) {
+        Optional<ComplianceOfficer> officerOpt = complianceOfficerService.findById(complianceOfficerId);
+        if (officerOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("The compliance officer with that id does not exist");
+        }
+        return ResponseEntity.ok(complianceOfficerService.findHoldersByComplianceOfficerId(complianceOfficerId));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<?> findById(@PathVariable UUID id) {
-        return holderService.findById(id)
-                .<ResponseEntity<?>>map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE));
+        Optional<Holder> holderOpt = holderService.findById(id);
+        if (holderOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE);
+        }
+        return ResponseEntity.ok(holderOpt.get());
     }
 
     @PutMapping("/update/{id}")
     public ResponseEntity<?> update(@PathVariable UUID id, @RequestBody Holder holder) {
-        if (holderService.findById(id).isEmpty()) {
+        Optional<Holder> holderOpt = holderService.findById(id);
+        if (holderOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE);
         }
         holder.setId(id);
@@ -54,7 +80,8 @@ public class HolderController {
 
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<String> delete(@PathVariable UUID id) {
-        if (holderService.findById(id).isEmpty()) {
+        Optional<Holder> holderOpt = holderService.findById(id);
+        if (holderOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE);
         }
         holderService.delete(id);

@@ -1,25 +1,45 @@
 package validi_track_expiration_monitoring.service;
 
 import java.time.LocalDate;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import validi_track_expiration_monitoring.domain.Item;
 import validi_track_expiration_monitoring.domain.ValidityStatus;
 import validi_track_expiration_monitoring.repository.ItemRepository;
+import validi_track_expiration_monitoring.repository.RenewalRecordRepository;
 
 @Service
 public class ItemService {
     private final ItemRepository itemRepository;
+    private final RenewalRecordRepository renewalRecordRepository;
 
-    public ItemService(ItemRepository itemRepository) {
+    public ItemService(ItemRepository itemRepository, RenewalRecordRepository renewalRecordRepository) {
         this.itemRepository = itemRepository;
+        this.renewalRecordRepository = renewalRecordRepository;
     }
 
-    public Item save(Item item) {
-        return itemRepository.save(item);
+    public String saveItem(Item item) {
+        if (item.getExpiryDate() != null && item.getExpiryDate().isBefore(LocalDate.now())) {
+            return "Item date cannot be in the past";
+        }
+
+        if (item.getComplianceOfficer() != null && item.getComplianceOfficer().getId() != null
+                && item.getExpiryDate() != null) {
+            boolean duplicateExists = itemRepository.existsByComplianceOfficerIdAndExpiryDateAndStatusNot(
+                    item.getComplianceOfficer().getId(),
+                    item.getExpiryDate(),
+                    ValidityStatus.EXPIRED);
+            if (duplicateExists) {
+                return "Compliance officer already has an item expiring on that date";
+            }
+        }
+
+        item.setStatus(ValidityStatus.VALID);
+        itemRepository.save(item);
+        return "Item saved successfully";
     }
 
     public List<Item> findAll() {
@@ -31,49 +51,59 @@ public class ItemService {
     }
 
     public List<Item> findByStatus(ValidityStatus status) {
-        if (status == null) {
-            return Collections.emptyList();
-        }
-        return itemRepository.findByStatus(status);
+        return itemRepository.findByStatusOrderByExpiryDateAsc(status);
     }
 
-    public List<Item> findByExpiryDateBetween(LocalDate startDate, LocalDate endDate) {
-        if (startDate == null || endDate == null || startDate.isAfter(endDate)) {
-            return Collections.emptyList();
-        }
-        return itemRepository.findByExpiryDateBetween(startDate, endDate);
+    public List<Item> findByExpiryDateBetween(LocalDate start, LocalDate end) {
+        return itemRepository.findByExpiryDateBetweenOrderByExpiryDateAsc(start, end);
     }
 
-    public List<Item> findByComplianceOfficerIdAndExpiryDate(UUID complianceOfficerId, LocalDate expiryDate) {
-        if (complianceOfficerId == null || expiryDate == null) {
-            return Collections.emptyList();
+    @Transactional
+    public String updateStatus(UUID id, ValidityStatus newStatus) {
+        Optional<Item> itemOpt = itemRepository.findById(id);
+        if (itemOpt.isEmpty()) {
+            return "The item with that id does not exist";
         }
-        return itemRepository.findByComplianceOfficerIdAndExpiryDate(complianceOfficerId, expiryDate);
+
+        Item item = itemOpt.get();
+        ValidityStatus current = item.getStatus();
+
+        boolean allowed = false;
+        if (current == ValidityStatus.VALID) {
+            if (newStatus == ValidityStatus.EXPIRING_SOON || newStatus == ValidityStatus.EXPIRED) {
+                allowed = true;
+            }
+        } else if (current == ValidityStatus.EXPIRING_SOON) {
+            if (newStatus == ValidityStatus.RENEWED || newStatus == ValidityStatus.EXPIRED) {
+                allowed = true;
+            }
+        }
+
+        if (!allowed) {
+            return "Cannot change status from " + current + " to " + newStatus;
+        }
+
+        item.setStatus(newStatus);
+        itemRepository.save(item);
+        return "Item status updated successfully";
     }
 
-    public List<Item> findItemsByBranchId(UUID branchId) {
-        if (branchId == null) {
-            return Collections.emptyList();
-        }
-        return itemRepository.findItemsByBranchId(branchId);
+    public List<Object[]> getStatsByStatus() {
+        return itemRepository.countItemsGroupedByStatus();
     }
 
-    public List<Item> findExpiredItemsByOfficer(UUID officerId) {
-        if (officerId == null) {
-            return Collections.emptyList();
-        }
-        return itemRepository.findExpiredItemsByOfficer(officerId);
-    }
-
-    public long countItemsByStatus(ValidityStatus status) {
-        if (status == null) {
-            return 0L;
-        }
-        return itemRepository.countItemsByStatus(status);
+    @Transactional
+    public String cancelDay(UUID complianceOfficerId, LocalDate date) {
+        int updatedCount = itemRepository.expireItemsForOfficerOnDate(complianceOfficerId, date);
+        return updatedCount + " items cancelled";
     }
 
     public Item update(Item item) {
         return itemRepository.save(item);
+    }
+
+    public boolean hasRenewalRecords(UUID itemId) {
+        return renewalRecordRepository.existsByItemId(itemId);
     }
 
     public void delete(UUID id) {

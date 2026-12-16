@@ -1,6 +1,7 @@
 package validi_track_expiration_monitoring.controller;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,7 +19,7 @@ import validi_track_expiration_monitoring.service.BranchService;
 @RestController
 @RequestMapping("/api/branches")
 public class BranchController {
-    private static final String NOT_FOUND_MESSAGE = "The item with that id does not exist";
+    private static final String NOT_FOUND_MESSAGE = "The branch with that id does not exist";
     private final BranchService branchService;
 
     public BranchController(BranchService branchService) {
@@ -36,16 +37,24 @@ public class BranchController {
         return branchService.findAll();
     }
 
+    @GetMapping("/free")
+    public List<Branch> findFreeBranches() {
+        return branchService.findFreeBranches();
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<?> findById(@PathVariable UUID id) {
-        return branchService.findById(id)
-                .<ResponseEntity<?>>map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE));
+        Optional<Branch> branchOpt = branchService.findById(id);
+        if (branchOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE);
+        }
+        return ResponseEntity.ok(branchOpt.get());
     }
 
     @PutMapping("/update/{id}")
     public ResponseEntity<?> update(@PathVariable UUID id, @RequestBody Branch branch) {
-        if (branchService.findById(id).isEmpty()) {
+        Optional<Branch> branchOpt = branchService.findById(id);
+        if (branchOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE);
         }
         branch.setId(id);
@@ -54,7 +63,8 @@ public class BranchController {
 
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<String> delete(@PathVariable UUID id) {
-        if (branchService.findById(id).isEmpty()) {
+        Optional<Branch> branchOpt = branchService.findById(id);
+        if (branchOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE);
         }
         branchService.delete(id);

@@ -1,6 +1,7 @@
 package validi_track_expiration_monitoring.controller;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,7 +19,7 @@ import validi_track_expiration_monitoring.service.DocumentTypeService;
 @RestController
 @RequestMapping("/api/document-types")
 public class DocumentTypeController {
-    private static final String NOT_FOUND_MESSAGE = "The item with that id does not exist";
+    private static final String NOT_FOUND_MESSAGE = "The document type with that id does not exist";
     private final DocumentTypeService documentTypeService;
 
     public DocumentTypeController(DocumentTypeService documentTypeService) {
@@ -36,16 +37,24 @@ public class DocumentTypeController {
         return documentTypeService.findAll();
     }
 
+    @GetMapping("/unused")
+    public List<DocumentType> findUnusedDocumentTypes() {
+        return documentTypeService.findUnusedDocumentTypes();
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<?> findById(@PathVariable UUID id) {
-        return documentTypeService.findById(id)
-                .<ResponseEntity<?>>map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE));
+        Optional<DocumentType> docTypeOpt = documentTypeService.findById(id);
+        if (docTypeOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE);
+        }
+        return ResponseEntity.ok(docTypeOpt.get());
     }
 
     @PutMapping("/update/{id}")
     public ResponseEntity<?> update(@PathVariable UUID id, @RequestBody DocumentType documentType) {
-        if (documentTypeService.findById(id).isEmpty()) {
+        Optional<DocumentType> docTypeOpt = documentTypeService.findById(id);
+        if (docTypeOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE);
         }
         documentType.setId(id);
@@ -54,7 +63,8 @@ public class DocumentTypeController {
 
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<String> delete(@PathVariable UUID id) {
-        if (documentTypeService.findById(id).isEmpty()) {
+        Optional<DocumentType> docTypeOpt = documentTypeService.findById(id);
+        if (docTypeOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(NOT_FOUND_MESSAGE);
         }
         documentTypeService.delete(id);

@@ -27,6 +27,10 @@ public class BranchService {
         return branchRepository.findById(id);
     }
 
+    public List<Branch> findFreeBranches() {
+        return branchRepository.findFreeBranches();
+    }
+
     public Branch update(Branch branch) {
         return branchRepository.save(branch);
     }

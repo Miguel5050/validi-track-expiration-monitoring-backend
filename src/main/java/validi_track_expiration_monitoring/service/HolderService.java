@@ -27,6 +27,10 @@ public class HolderService {
         return holderRepository.findById(id);
     }
 
+    public List<Holder> findByOrganisation(String organisation) {
+        return holderRepository.findByOrganisationIgnoreCaseOrderByLastNameAsc(organisation);
+    }
+
     public Holder update(Holder holder) {
         return holderRepository.save(holder);
     }
